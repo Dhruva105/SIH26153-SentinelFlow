@@ -1,0 +1,18 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_PATH: /workspace/models/model.joblib
+      CORS_ORIGINS: http://localhost:3000
+      MAX_UPLOAD_BYTES: 52428800
+      MAX_UPLOAD_ROWS: 100000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 4
+    restart: unless-stopped

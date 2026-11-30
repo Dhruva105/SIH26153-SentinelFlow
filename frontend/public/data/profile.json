@@ -1,0 +1,102 @@
+{
+  "name": "CIC-IDS2017 uploaded daily CSV export",
+  "total_rows": 2830743,
+  "raw_columns": 79,
+  "raw_feature_columns": 78,
+  "model_feature_columns": 77,
+  "class_count": 15,
+  "class_distribution": {
+    "DDoS": 128027,
+    "BENIGN": 2273097,
+    "PortScan": 158930,
+    "Bot": 1966,
+    "Infiltration": 36,
+    "Web Attack Brute Force": 1507,
+    "Web Attack XSS": 652,
+    "Web Attack Sql Injection": 21,
+    "FTP-Patator": 7938,
+    "SSH-Patator": 5897,
+    "DoS Hulk": 231073,
+    "DoS slowloris": 5796,
+    "DoS Slowhttptest": 5499,
+    "DoS GoldenEye": 10293,
+    "Heartbleed": 11
+  },
+  "file_rows": {
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX (1).csv": 225745,
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv": 286467,
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv": 191033,
+    "Monday-WorkingHours.pcap_ISCX.csv": 529918,
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv": 288602,
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv": 170366,
+    "Tuesday-WorkingHours.pcap_ISCX.csv": 445909,
+    "Wednesday-workingHours.pcap_ISCX.csv": 692703
+  },
+  "file_class_distribution": {
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX (1).csv": {
+      "DDoS": 128027,
+      "BENIGN": 97718
+    },
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv": {
+      "BENIGN": 127537,
+      "PortScan": 158930
+    },
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv": {
+      "BENIGN": 189067,
+      "Bot": 1966
+    },
+    "Monday-WorkingHours.pcap_ISCX.csv": {
+      "BENIGN": 529918
+    },
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv": {
+      "BENIGN": 288566,
+      "Infiltration": 36
+    },
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv": {
+      "BENIGN": 168186,
+      "Web Attack Brute Force": 1507,
+      "Web Attack XSS": 652,
+      "Web Attack Sql Injection": 21
+    },
+    "Tuesday-WorkingHours.pcap_ISCX.csv": {
+      "BENIGN": 432074,
+      "FTP-Patator": 7938,
+      "SSH-Patator": 5897
+    },
+    "Wednesday-workingHours.pcap_ISCX.csv": {
+      "BENIGN": 440031,
+      "DoS Hulk": 231073,
+      "DoS slowloris": 5796,
+      "DoS Slowhttptest": 5499,
+      "DoS GoldenEye": 10293,
+      "Heartbleed": 11
+    }
+  },
+  "numeric_missing_cells": 1358,
+  "numeric_infinite_cells": 4376,
+  "timestamp_available": false,
+  "metadata_columns_available": [
+    "Destination Port"
+  ],
+  "metadata_columns_not_available": [
+    "Timestamp",
+    "Flow ID",
+    "Source IP",
+    "Destination IP",
+    "Source Port",
+    "Protocol"
+  ],
+  "source_files": [
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX (1).csv",
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv",
+    "Monday-WorkingHours.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+    "Tuesday-WorkingHours.pcap_ISCX.csv",
+    "Wednesday-workingHours.pcap_ISCX.csv"
+  ],
+  "schema_consistent": true,
+  "schema_column_count": 79,
+  "encoding_note": "Web Attack labels contain U+FFFD replacement characters in the uploaded export; canonical labels are normalised before training."
+}

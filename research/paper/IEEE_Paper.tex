@@ -1,0 +1,215 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{url}
+\usepackage{microtype}
+\graphicspath{{../figures/}}
+
+\title{A Reproducible Multiclass Network-Flow Classification Pipeline for CIC-IDS2017}
+
+\author{
+\IEEEauthorblockN{Dhruv Pal}
+\IEEEauthorblockA{
+Department of Computer Science and Engineering\\
+Lovely Professional University, Punjab, India
+}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Network intrusion detection research depends on labelled traffic collections, yet benchmark composition and evaluation protocol can strongly influence reported performance. This paper documents an implemented multiclass network-flow classification pipeline using the eight daily CSV files of CIC-IDS2017 supplied for an individual Smart India Hackathon 2026 project. The files contain 2,830,743 flow records, 78 numeric feature columns and 15 observed labels. After a chunk-capped, deterministic sampling procedure, 48,060 records were retained and partitioned using an 80/20 stratified record-level holdout. A median-imputation pipeline was used to compare a decision tree, Extra Trees and LightGBM. LightGBM achieved 98.41\% accuracy, 0.9424 macro-F1 and 0.9842 weighted-F1 on 9,612 held-out records. The weakest observed classes were Web Attack XSS (F1 = 0.4962, support = 130) and Web Attack Brute Force (F1 = 0.7746, support = 302). These aggregate results are provisional: the supplied export does not include timestamps, flow identifiers, IP addresses or source ports, so group-aware and chronological partitions could not be constructed. Three rare labels also have very small test supports. The paper therefore presents a reproducible flow-classification baseline and its evidence boundaries, not a validated temporal attack-progression predictor or production intrusion detection system.
+\end{abstract}
+
+\begin{IEEEkeywords}
+network intrusion detection, multiclass classification, CIC-IDS2017, LightGBM, class imbalance, flow-based traffic analysis
+\end{IEEEkeywords}
+
+\section{Introduction}
+Network intrusion detection systems classify observed network activity to help identify malicious behaviour. Flow-based representations are useful for machine-learning experiments because they summarise communication through statistics such as packet counts, packet lengths, inter-arrival times, transport flags and throughput. The CIC-IDS2017 collection was created to provide labelled benign and attack traffic with flow features extracted through CICFlowMeter \cite{sharafaldin2018}. However, a benchmark score is only meaningful when the available fields, label distribution and partitioning strategy are understood.
+
+The SIH 2026 problem statement associated with this project asks for benign-versus-attack-type classification and the use of evolving traffic patterns to flag likely progression of an ongoing attack. These are related but distinct tasks. A classifier assigns a label to an individual flow. Progression analysis requires multiple observations with reliable ordering, normally through timestamps, flow or session identifiers, or another defensible sequence key. A model that classifies individual rows cannot by itself establish a sequence of attack stages or predict a future stage.
+
+This implementation focuses on the portion supported by the uploaded material: supervised multiclass flow classification. The inspected CSV export contains eight daily files and 15 target labels, but does not expose a timestamp or stable flow key. Consequently, the current experiment does not claim chronological progression detection. The software contains an optional timestamp-aware aggregation path for compatible future uploads; it is deliberately disabled when time data is absent.
+
+The contributions of this project are limited and measurable:
+\begin{itemize}
+\item inspection and profiling of all eight supplied CIC-IDS2017 daily CSVs;
+\item a deterministic, chunked sampling and preprocessing pipeline with a persisted feature schema;
+\item a controlled comparison of three tree-based classifiers on one stratified holdout;
+\item per-class evaluation, feature-importance outputs and a FastAPI inference interface; and
+\item an explicit account of metadata gaps, rare-class uncertainty and record-level split risk.
+\end{itemize}
+
+\section{Related Work}
+Sharafaldin \textit{et al.} introduced CIC-IDS2017 as a labelled collection containing benign activity and several contemporary attack scenarios, with flow features extracted from captured traffic \cite{sharafaldin2018}. Moustafa and Slay introduced UNSW-NB15 as a separate benchmark with normal activity and multiple attack categories \cite{moustafa2015}. Its schema and label taxonomy differ from CIC-IDS2017; the two datasets should therefore be inspected and harmonised independently before any cross-dataset experiment.
+
+Ring \textit{et al.} surveyed network-based intrusion-detection datasets and described properties that affect their suitability for evaluation, including the nature of captured traffic and recording environment \cite{ring2019}. Subsequent audits have made the need for dataset scrutiny particularly clear for CIC-IDS2017. Engelen \textit{et al.} revisited its traffic generation, flow construction, feature extraction and labelling process, reporting issues that materially affected benchmark results \cite{engelen2021}. Lanvin \textit{et al.} later documented further labelling and capture problems, including packet-order and duplication concerns \cite{lanvin2023}. These studies motivate conservative interpretation and careful disclosure of the exact data export and split used.
+
+LightGBM is a gradient-boosting decision-tree implementation designed to reduce training cost through histogram-based learning and related optimisations \cite{ke2017}. Its use here is an engineering choice for tabular flow features, not a claim that the algorithm resolves benchmark bias or improves generalisation beyond the supplied collection.
+
+Sommer and Paxson cautioned that machine-learning intrusion detection is unusually difficult to transfer from controlled datasets to operational networks, in part because closed-world assumptions do not capture the range of conditions encountered in deployment \cite{sommer2010}. Broader surveys by Buczak and Guven \cite{buczak2016} and Khraisat \textit{et al.} \cite{khraisat2019} review learning-based intrusion detection, benchmark datasets and continuing evaluation challenges. These works support treating the present result as an offline benchmark experiment rather than evidence of production readiness.
+
+Class imbalance is a longstanding machine-learning problem because dominant classes can conceal weak recognition of minority categories. He and Garcia review the effects of imbalanced distributions and the approaches developed to address them \cite{he2009}. Chawla \textit{et al.} introduced SMOTE as a method for generating synthetic minority examples \cite{chawla2002}. The current experiment did not apply SMOTE; it used class-weighted estimators, and the small held-out supports for three labels remain a limitation.
+
+For severely imbalanced binary tasks, Saito and Rehmsmeier explain why precision-recall plots can communicate positive-class performance more clearly than ROC plots \cite{saito2015}; a precision-recall analysis was not computed for this multiclass experiment and is a possible extension. Geurts \textit{et al.} describe the Extra Trees method used as one of the comparison estimators \cite{geurts2006}. The preprocessing and model-evaluation workflow uses the scikit-learn library described by Pedregosa \textit{et al.} \cite{pedregosa2011}. Lundberg and Lee introduced SHAP for feature attribution at the prediction level \cite{lundberg2017}; the present work does not compute SHAP values and reports only the selected LightGBM model's split-importance scores.
+
+\section{Dataset and Data Inspection}
+\subsection{Supplied export}
+The primary data source was the eight daily CIC-IDS2017 CSV files uploaded with the project brief. The scan counted 2,830,743 rows. Each file exposed the same 79-column schema: 78 numeric columns and the \texttt{Label} target. The predictor columns include destination port, flow duration, forward and backward packet totals, packet-length statistics, flow and packet rates, inter-arrival-time statistics, TCP flag counts, subflow statistics, initial TCP window values, and active/idle statistics.
+
+The export did not contain \texttt{Timestamp}, \texttt{Flow ID}, source IP, destination IP, source port or protocol columns. Destination port was present and retained as a numeric flow attribute. The duplicate-named \texttt{Fwd Header Length.1} column matched \texttt{Fwd Header Length} in the inspected records and was excluded, leaving 77 predictors. The Web Attack label strings contained a Unicode replacement character in the uploaded export; these names were normalised consistently before training without changing their attack-family meaning.
+
+\begin{table}[t]
+\caption{Selected CIC-IDS2017 Class Counts in the Full Supplied Export}
+\label{tab:classes}
+\centering
+\footnotesize
+\begin{tabular}{lr}
+\toprule
+Observed label & Records\\
+\midrule
+BENIGN & 2,273,097\\
+DoS Hulk & 231,073\\
+PortScan & 158,930\\
+DDoS & 128,027\\
+DoS GoldenEye & 10,293\\
+FTP-Patator & 7,938\\
+SSH-Patator & 5,897\\
+Bot & 1,966\\
+Web Attack Brute Force & 1,507\\
+Web Attack XSS & 652\\
+Infiltration & 36\\
+Web Attack SQL Injection & 21\\
+Heartbleed & 11\\
+\bottomrule
+\end{tabular}
+\end{table}
+The full collection contains 15 labels. The table lists the largest categories and the three rarest categories; the complete class distribution is included in the repository profile. BENIGN accounts for about 80.3\% of the full export. This imbalance makes accuracy alone an incomplete description of classification quality.
+
+\subsection{Data quality}
+The chunked scan counted 1,358 missing numeric cells and 4,376 infinite numeric cells across the eight files. Most missing values and a substantial proportion of infinite values occurred in the flow-rate columns \texttt{Flow Bytes/s} and \texttt{Flow Packets/s}. Non-finite values were converted to missing values before imputation. The project also records the class distribution by source file, because attack labels are not uniformly distributed over the capture days.
+
+\subsection{Secondary dataset status}
+UNSW-NB15 was specified as a possible secondary dataset, but no UNSW-NB15 files were included in the supplied uploads. The repository contains a separate schema-inspection adapter for a future UNSW-NB15 run. No UNSW-NB15 training, testing, label mapping or cross-dataset result is reported here.
+
+\section{Methodology}
+\subsection{Sampling}
+The full source files were read in 100,000-row chunks. Within each chunk, up to 1,800 records per observed label were sampled using a fixed seed derived from the file and chunk index. The collected rows were then capped at 12,000 records per class and shuffled with random state 42. This procedure retained 48,060 records across all 15 labels. It is a deterministic chunk-capped sample, not a globally uniform reservoir sample. It reduces the memory and training cost of the initial experiment but can retain source-order effects.
+
+\subsection{Preprocessing}
+Column names were trimmed to remove inconsistent leading spaces. Labels were normalised. The duplicate \texttt{Fwd Header Length.1} attribute was excluded. All remaining predictor fields were numeric. Infinite values were replaced with missing values. A scikit-learn pipeline fitted a median imputer on the training partition and reused that fitted transformation during prediction \cite{pedregosa2011}. No standard scaling was applied because the selected tree-based models do not require distance-based feature scaling. No synthetic oversampling method such as SMOTE was used \cite{chawla2002}; class weighting was enabled for the estimators, consistent with a cost-sensitive response to class imbalance \cite{he2009}.
+
+\subsection{Candidate classifiers}
+Three classifiers were trained using the same training and test records: (i) a decision tree with maximum depth 18 and class-balanced weights; (ii) an Extra Trees ensemble with 100 trees and balanced subsample weights, following the randomized tree-ensemble approach described by Geurts \textit{et al.} \cite{geurts2006}; and (iii) LightGBM with 140 boosting iterations, 31 leaves, learning rate 0.07 and class-balanced weights. The fixed configurations provide a baseline comparison; an exhaustive hyperparameter search was not performed. The final estimator was selected by macro-F1, with weighted-F1 as a secondary criterion.
+
+\subsection{Evaluation}
+The sampled records were split into training and test partitions using an 80/20 stratified split, random state 42. This produced 38,448 training rows and 9,612 test rows. The reported measures are accuracy, macro precision, macro recall, macro-F1, weighted-F1, balanced accuracy and per-class precision, recall, F1 and support. Precision-recall analysis can be useful under substantial imbalance, although the comparative result reported by Saito and Rehmsmeier concerns binary classification and no precision-recall curve was computed in this multiclass run \cite{saito2015}. The confusion matrix and feature-importance outputs are saved as experiment artifacts.
+
+The split is record-level because the supplied CSV schema lacks the identifiers required for connection- or session-grouped partitions. It is not a chronological split. Related or duplicate records may therefore appear in both partitions. This risk is a major limitation, not a detail that can be removed by reporting more metrics.
+
+\subsection{Temporal aggregation boundary}
+The application checks for a timestamp field before attempting temporal aggregation. When present and parseable, predictions can be grouped into fixed windows to describe observed flow counts and malicious-flow rates. When absent, the API returns an explicit unavailability response. This aggregation does not infer a causal attack chain and does not forecast a future attack stage.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{methodology_pipeline.png}
+\caption{Implemented flow-classification pipeline. Temporal aggregation is conditional on timestamp metadata and was not evaluated on the supplied export.}
+\label{fig:pipeline}
+\end{figure*}
+
+\section{Experimental Setup}
+The experiment ran in a Linux x86-64 environment with Python 3.13.5, scikit-learn 1.8.0 and LightGBM 4.6.0. The execution container exposed five CPU cores and approximately 6.2 GB of memory. Training used four parallel workers where supported. The final pipeline, feature order, labels and metrics were persisted in a Joblib artifact.
+
+The selected LightGBM model was fitted in 9.646 seconds on 38,448 training records. Prediction over the 9,612-record test partition took 0.553 seconds in the same environment. These timings are local measurements and are not production service-level guarantees.
+
+\section{Results and Analysis}
+\subsection{Model comparison}
+Table \ref{tab:comparison} presents the results of all three estimators on the same test partition. LightGBM achieved the highest macro-F1 and weighted-F1 among the candidates and was selected for the inference service. Extra Trees obtained a higher accuracy than the decision tree, but its macro-F1 was lower than both the decision tree and LightGBM. The difference between weighted-F1 and macro-F1 reflects the effect of class prevalence and minority-class performance.
+
+\begin{table}[t]
+\caption{Model Comparison on the 9,612-Record Holdout}
+\label{tab:comparison}
+\centering
+\footnotesize
+\begin{tabular}{lrrrr}
+\toprule
+Model & Acc. & Macro-F1 & Weighted-F1 & Train (s)\\
+\midrule
+Decision Tree & 0.9764 & 0.9271 & 0.9772 & 1.232\\
+Extra Trees & 0.9802 & 0.9165 & 0.9795 & 1.230\\
+LightGBM & \textbf{0.9841} & \textbf{0.9424} & \textbf{0.9842} & 9.646\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Per-class behaviour}
+The selected model achieved 0.9424 macro-F1 and 0.9503 balanced accuracy. Web Attack XSS had the lowest F1-score (0.4962; support 130), followed by Web Attack Brute Force (0.7746; support 302). The model's scores for Heartbleed, SQL Injection and Infiltration were 1.0000 in this split, but their supports were only 2, 4 and 7 respectively. Such small supports cannot substantiate reliable detection of those classes. The apparent perfect scores should therefore be treated as uninformative estimates rather than evidence of dependable rare-attack detection.
+
+\begin{table}[t]
+\caption{Selected Per-Class Results for LightGBM}
+\label{tab:perclass}
+\centering
+\footnotesize
+\begin{tabular}{lrrr}
+\toprule
+Class & Precision & Recall & F1 / Support\\
+\midrule
+BENIGN & 0.9987 & 0.9963 & 0.9975 / 2400\\
+DDoS & 0.9986 & 0.9986 & 0.9986 / 720\\
+PortScan & 0.9991 & 0.9981 & 0.9986 / 1080\\
+Web Attack Brute Force & 0.7811 & 0.7682 & 0.7746 / 302\\
+Web Attack XSS & 0.4853 & 0.5077 & 0.4962 / 130\\
+Infiltration & 1.0000 & 1.0000 & 1.0000 / 7\\
+SQL Injection & 0.8000 & 1.0000 & 0.8889 / 4\\
+Heartbleed & 1.0000 & 1.0000 & 1.0000 / 2\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Feature importance}
+The highest LightGBM split-importance values were assigned to \texttt{Flow IAT Min}, \texttt{Fwd IAT Min}, \texttt{Init\_Win\_bytes\_forward}, \texttt{Flow Duration}, \texttt{Init\_Win\_bytes\_backward} and \texttt{Destination Port}. These values describe the model's split usage; they are not causal effects and do not establish that a feature is independently useful across other networks or datasets. SHAP is a separate framework for explaining individual predictions, but it was not computed in this experiment \cite{lundberg2017}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{feature_importance.png}
+\caption{Top model split-importance features from the selected LightGBM estimator.}
+\label{fig:importance}
+\end{figure}
+
+\subsection{Error and uncertainty analysis}
+The confusion matrix is included in the repository as a full 15-class figure. The Web Attack XSS and Web Attack Brute Force rows contain the main minority-category weakness in the current test partition. The smallest categories have only a few held-out examples, so their precision and recall values change sharply when one record is reclassified. The experiment does not estimate confidence intervals and does not claim a stable rare-class ranking.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{confusion_matrix.png}
+\caption{Confusion matrix for the selected model on the stratified holdout.}
+\label{fig:confusion}
+\end{figure}
+
+\section{Discussion}
+The measured experiment indicates that LightGBM can separate many flow labels in the supplied CIC-IDS2017 export. The macro-F1 result is more informative than accuracy alone because it gives each observed class equal weight. At the same time, the per-class table shows that performance is not uniform. Web Attack XSS remains a difficult class in this sample, and the apparent performance for the three rarest classes is not statistically stable.
+
+The high aggregate scores may partly reflect the benchmark's structure and the record-level split. CIC-IDS2017 has been examined by independent studies that reported issues in flow construction, packet ordering, duplication and labelling \cite{engelen2021,lanvin2023}. Because the supplied export omits the connection identifiers and timestamps, the present implementation cannot quantify cross-partition duplicate overlap or construct an independent attack-session split. Accordingly, the reported result should be understood as an internal baseline on this export, not a reliable estimate of performance on unseen production networks.
+
+The saved model and FastAPI service make the experiment inspectable and usable for batch analysis. The dashboard exposes the actual measured metrics and labels saved in the experiment files. Its session alert list is created only from predictions generated during the current API process; it is not persistent case management. No live packet capture, streaming sensor, authentication layer or production SOC integration has been implemented.
+
+\section{Limitations and Ethical Considerations}
+First, the supplied CSV schema lacks timestamp and stable flow-identity fields. The project cannot verify temporal attack progression, attack-stage transitions or future-stage prediction using these files. Second, no connection-grouped or duplicate-grouped evaluation was performed. Third, the chunk-capped sampling process is deterministic but not a globally uniform sample; it can preserve capture-order effects. Fourth, three attack labels have very low support. Fifth, CIC-IDS2017 itself has known dataset-quality concerns \cite{engelen2021,lanvin2023}. Sixth, UNSW-NB15 was not supplied, so external dataset validation remains future work.
+
+Network-flow records may contain sensitive traffic metadata in other exports. The current application does not persist uploaded CSV files, but the API has no authentication and should not be exposed publicly without access control, request logging policy, rate limits and appropriate security review. Model confidence is the maximum class probability and has not been calibrated. Severity labels are transparent heuristics: a non-benign prediction with confidence at least 0.85 is marked critical, at least 0.65 high, and otherwise medium. These categories are not calibrated incident-risk scores.
+
+\section{Conclusion and Future Work}
+This paper presented an implemented and reproducible multiclass network-flow classification baseline using the eight supplied CIC-IDS2017 daily CSV files. The selected LightGBM pipeline achieved 98.41\% accuracy, 0.9424 macro-F1 and 0.9842 weighted-F1 on a 9,612-record stratified holdout. Its weakest supported categories were Web Attack XSS and Web Attack Brute Force, while the smallest labels remain too sparse for stable conclusions.
+
+The next research step is not to increase the headline accuracy. It is to obtain timestamp-bearing and flow-identified source records, verify label quality, measure duplicate and near-duplicate overlap, and evaluate with connection-, session-, attack-scenario- or chronological splits. A separate UNSW-NB15 experiment should use its own schema and label adapter before any defensible class mapping. Temporal analysis should then be evaluated using observed sequences and explicit attack-stage ground truth. Until these steps are completed, SentinelFlow should be treated as a research prototype for flow-level classification rather than a validated attack-progression detector.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

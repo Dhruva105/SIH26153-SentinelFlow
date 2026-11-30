@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: sentinelflow-api
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MAX_UPLOAD_BYTES
+        value: "52428800"
+      - key: MAX_UPLOAD_ROWS
+        value: "100000"
+      - key: MODEL_PATH
+        value: /workspace/models/model.joblib

@@ -1,0 +1,21 @@
+feature,importance
+Flow IAT Min,7518.0
+Fwd IAT Min,5476.0
+Init_Win_bytes_forward,4408.0
+Flow Duration,3491.0
+Init_Win_bytes_backward,3330.0
+Destination Port,3271.0
+Bwd Packets/s,2157.0
+Flow Packets/s,1910.0
+Flow IAT Mean,1724.0
+Fwd IAT Total,1647.0
+Fwd Packets/s,1554.0
+Flow Bytes/s,1537.0
+Flow IAT Max,1501.0
+Fwd IAT Mean,1364.0
+Fwd IAT Max,1337.0
+Bwd IAT Min,1241.0
+Fwd IAT Std,1190.0
+Flow IAT Std,1113.0
+Total Length of Fwd Packets,1061.0
+Fwd Packet Length Max,1037.0
