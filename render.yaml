@@ -2,6 +2,7 @@ services:
   - type: web
     name: sentinelflow-api
     runtime: docker
+    plan: free
     dockerContext: .
     dockerfilePath: ./backend/Dockerfile
     healthCheckPath: /health
