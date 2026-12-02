@@ -41,7 +41,7 @@ def test_group_folds_reject_more_splits_than_capture_days():
         grouped.make_group_folds(["BENIGN", "DDoS"], ["Monday", "Tuesday"], n_splits=3)
 
 
-def test_grouped_validation_marks_a_class_unseen_when_its_only_day_is_held_out(monkeypatch):
+def test_grouped_validation_reports_capture_day_concentration_separately_from_fold_coverage(monkeypatch):
     rows = []
     for day_index, day in enumerate(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]):
         for i in range(30):
@@ -84,9 +84,10 @@ def test_grouped_validation_marks_a_class_unseen_when_its_only_day_is_held_out(m
     result = grouped.run_grouped_validation(sample, ["F1", "F2"], n_splits=5)
 
     assert result["summary"]["sample_rows"] == len(sample)
-    assert result["summary"]["unseen_class_rows"] == 4
+    assert result["summary"]["unseen_class_rows"] == 0
     assert result["summary"]["classes_confined_to_one_capture_day"] == ["RareAttack"]
     assert len(result["folds"]) == 5
     assert result["oof_predictions"]["fold"].nunique() == 5
+    assert result["class_metrics"].set_index("label").loc["RareAttack", "capture_days_with_class"] == ["Wednesday"]
     assert not bool(result["class_metrics"].set_index("label").loc["RareAttack", "cross_day_class_validation_possible"])
     assert result["summary"]["correct_predictions"] + result["summary"]["incorrect_predictions"] == len(sample)
