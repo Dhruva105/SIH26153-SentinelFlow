@@ -125,7 +125,7 @@ Run from the repository root after placing the eight original files in `data/raw
 python scripts/evaluate_grouped_validation.py --input-dir data/raw/CIC-IDS2017
 ```
 
-The default run uses five stratified grouped folds, the same deterministic class-aware sample caps as the existing training script, and the existing LightGBM settings. It does not retrain or replace `models/model.joblib`.
+The default run uses five stratified grouped folds, the same deterministic class-aware sample caps as the existing training script, and the existing LightGBM settings. It reports out-of-fold metrics, fold-to-fold variability, actual/predicted distributions, top misclassification pairs, feature-importance stability, and exact-feature groups with conflicting labels. It does not retrain or replace `models/model.joblib`.
 
 Outputs are written separately:
 - `reports/CIC-IDS2017_grouped_validation_report.pdf` and `.md`
@@ -135,6 +135,7 @@ Outputs are written separately:
 - `reports/grouped_validation_misclassification_pairs.csv`
 - `reports/grouped_validation_oof_predictions.csv`
 - `reports/grouped_validation_feature_importance.csv`
+- `reports/grouped_validation_duplicate_label_conflicts.csv`
 - `research/figures/grouped_*.png`
 
 Exact-row grouping prevents identical numeric feature vectors from appearing in both train and test. It cannot detect near-duplicate flows or repeated sessions with slightly different statistics because the supplied CSV export has no stable flow/session identifier. Capture-day/class overlap is reported so the collection design is visible. Results are still dataset-specific and must not be presented as production-network performance or temporal attack-progression evidence.
