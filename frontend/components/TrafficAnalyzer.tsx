@@ -27,6 +27,8 @@ type Evaluation = {
   target_column?: string;
   rows_evaluated?: number;
   rows_excluded_missing_label?: number;
+  correct_predictions?: number;
+  incorrect_predictions?: number;
   accuracy?: number;
   macro_precision?: number;
   macro_recall?: number;
@@ -160,6 +162,8 @@ export function TrafficAnalyzer() {
                 <div><small>MACRO RECALL</small><strong>{percent(evaluation.macro_recall)}</strong></div>
                 <div><small>MACRO F1</small><strong>{percent(evaluation.macro_f1)}</strong></div>
                 <div><small>WEIGHTED F1</small><strong>{percent(evaluation.weighted_f1)}</strong></div>
+                <div><small>CORRECT</small><strong>{evaluation.correct_predictions?.toLocaleString("en-IN") ?? "—"}</strong></div>
+                <div><small>INCORRECT</small><strong>{evaluation.incorrect_predictions?.toLocaleString("en-IN") ?? "—"}</strong></div>
               </div>
               <div className="evaluation-caveat"><ShieldAlert size={15}/><span>{evaluation.evaluation_note}</span></div>
               {!!evaluation.rows_excluded_missing_label && (
