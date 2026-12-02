@@ -9,14 +9,54 @@ type Row = {
   confidence: number;
   is_malicious: boolean;
   severity: string;
+  Label?: string;
   [key: string]: unknown;
 };
+
+type ClassMetric = {
+  label: string;
+  precision: number;
+  recall: number;
+  f1_score: number;
+  support: number;
+};
+
+type Evaluation = {
+  available: boolean;
+  reason?: string;
+  target_column?: string;
+  rows_evaluated?: number;
+  rows_excluded_missing_label?: number;
+  accuracy?: number;
+  macro_precision?: number;
+  macro_recall?: number;
+  macro_f1?: number;
+  weighted_f1?: number;
+  class_metrics?: ClassMetric[];
+  confusion_matrix?: { labels: string[]; matrix: number[][] };
+  actual_classes_outside_model?: string[];
+  evaluation_note?: string;
+};
+
+type AnalysisSummary = {
+  filename: string;
+  count: number;
+  malicious_count: number;
+  benign_count: number;
+  truncated_preview: boolean;
+  temporal_analysis?: { available: boolean; reason?: string; claim_boundary?: string };
+  evaluation?: Evaluation;
+};
+
+function percent(value?: number) {
+  return typeof value === "number" ? `${(value * 100).toFixed(2)}%` : "—";
+}
 
 export function TrafficAnalyzer() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
-  const [summary, setSummary] = useState<{ count: number; malicious_count: number; benign_count: number; temporal_analysis?: {available: boolean; reason?: string; claim_boundary?: string} } | null>(null);
+  const [summary, setSummary] = useState<AnalysisSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -50,7 +90,7 @@ export function TrafficAnalyzer() {
       const json = await response.json();
       if (!response.ok) throw new Error(json.detail || "Analysis failed.");
       setRows((json.predictions || []) as Row[]);
-      setSummary(json);
+      setSummary(json as AnalysisSummary);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to reach the analysis API.");
     } finally { setLoading(false); }
@@ -61,11 +101,14 @@ export function TrafficAnalyzer() {
     const columns = ["predicted_label", "confidence", "is_malicious", "severity", "top_alternative"];
     const csv = [columns.join(","), ...rows.map((row) => columns.map((key) =>
       JSON.stringify(row[key] ?? "")
-    ).join(","))].join("\n");
+    ).join(","))].join("\\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const link = document.createElement("a"); link.href = url; link.download = "sentinelflow-predictions.csv"; link.click();
+    const link = document.createElement("a"); link.href = url; link.download = "sentinelflow-predictions-preview.csv"; link.click();
     URL.revokeObjectURL(url);
   }
+
+  const evaluation = summary?.evaluation;
+  const confusion = evaluation?.confusion_matrix;
 
   return (
     <section className="panel analyzer-panel" id="analyzer">
@@ -100,6 +143,67 @@ export function TrafficAnalyzer() {
             <div><small>CLASSIFIED BENIGN</small><strong>{summary.benign_count.toLocaleString("en-IN")}</strong></div>
             <button className="button button-subtle" onClick={exportRows}><ArrowDownToLine size={14} /> Export preview</button>
           </div>
+
+          {evaluation?.available ? (
+            <section className="evaluation-panel" aria-labelledby="batch-evaluation-title">
+              <div className="evaluation-heading">
+                <div>
+                  <div className="eyebrow">GROUND-TRUTH CHECK</div>
+                  <h3 id="batch-evaluation-title">Uploaded batch evaluation</h3>
+                  <p>Predictions compared with the uploaded <code>{evaluation.target_column || "Label"}</code> column.</p>
+                </div>
+                <span className="pill pill-green">{evaluation.rows_evaluated?.toLocaleString("en-IN")} labelled rows</span>
+              </div>
+              <div className="evaluation-metrics">
+                <div><small>ACCURACY</small><strong>{percent(evaluation.accuracy)}</strong></div>
+                <div><small>MACRO PRECISION</small><strong>{percent(evaluation.macro_precision)}</strong></div>
+                <div><small>MACRO RECALL</small><strong>{percent(evaluation.macro_recall)}</strong></div>
+                <div><small>MACRO F1</small><strong>{percent(evaluation.macro_f1)}</strong></div>
+                <div><small>WEIGHTED F1</small><strong>{percent(evaluation.weighted_f1)}</strong></div>
+              </div>
+              <div className="evaluation-caveat"><ShieldAlert size={15}/><span>{evaluation.evaluation_note}</span></div>
+              {!!evaluation.rows_excluded_missing_label && (
+                <p className="evaluation-meta">{evaluation.rows_excluded_missing_label.toLocaleString("en-IN")} rows with an empty Label were excluded from evaluation.</p>
+              )}
+              {!!evaluation.actual_classes_outside_model?.length && (
+                <div className="inline-error">Ground-truth classes not represented in the model: {evaluation.actual_classes_outside_model.join(", ")}. These records cannot be correctly predicted by this model.</div>
+              )}
+              <div className="evaluation-subheading"><h4>Per-class performance</h4><span>Based on the uploaded labelled rows</span></div>
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead><tr><th>CLASS</th><th>PRECISION</th><th>RECALL</th><th>F1 SCORE</th><th>SUPPORT</th></tr></thead>
+                  <tbody>{(evaluation.class_metrics || []).map((item) => (
+                    <tr key={item.label}>
+                      <td><b>{item.label}</b></td><td>{percent(item.precision)}</td><td>{percent(item.recall)}</td>
+                      <td><span className={item.f1_score < .8 ? "f1-low" : "f1-normal"}>{percent(item.f1_score)}</span></td>
+                      <td className="mono">{item.support.toLocaleString("en-IN")}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              {confusion && (
+                <>
+                  <div className="evaluation-subheading"><h4>Confusion matrix</h4><span>Rows = actual · columns = predicted</span></div>
+                  <div className="table-scroll confusion-scroll">
+                    <table className="data-table confusion-table">
+                      <thead><tr><th>ACTUAL \\ PREDICTED</th>{confusion.labels.map((label) => <th key={label}>{label}</th>)}</tr></thead>
+                      <tbody>{confusion.labels.map((label, rowIndex) => (
+                        <tr key={label}><th>{label}</th>{confusion.matrix[rowIndex]?.map((count, columnIndex) => (
+                          <td className={rowIndex === columnIndex ? "confusion-diagonal" : ""} key={confusion.labels[columnIndex]}>{count.toLocaleString("en-IN")}</td>
+                        ))}</tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </section>
+          ) : (
+            <div className="evaluation-unavailable">
+              <AlertCircle size={16}/>
+              <div><b>Ground-truth evaluation unavailable</b><span>{evaluation?.reason || "This CSV does not contain a usable Label column. Predictions are still available, but accuracy cannot be calculated."}</span></div>
+            </div>
+          )}
+
           {summary.temporal_analysis && (
             <div className={`temporal-note ${summary.temporal_analysis.available ? "available" : ""}`}>
               <ShieldAlert size={15} />
@@ -115,18 +219,19 @@ export function TrafficAnalyzer() {
           </div>
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>FLOW</th><th>CLASSIFICATION</th><th>CONFIDENCE</th><th>STATUS</th><th>SEVERITY</th></tr></thead>
+              <thead><tr><th>FLOW</th>{evaluation?.available && <th>ACTUAL LABEL</th>}<th>CLASSIFICATION</th><th>CONFIDENCE</th><th>STATUS</th><th>SEVERITY</th></tr></thead>
               <tbody>
                 {visibleRows.map((row, index) => (
                   <tr key={`${index}-${row.predicted_label}`}>
                     <td className="mono">FLW-{String(index + 1).padStart(4, "0")}</td>
+                    {evaluation?.available && <td>{row.Label || "—"}</td>}
                     <td><b>{row.predicted_label}</b></td>
                     <td><div className="confidence-cell"><span>{(row.confidence * 100).toFixed(1)}%</span><i><em style={{ width: `${row.confidence * 100}%` }} /></i></div></td>
                     <td><span className={`status-tag ${row.is_malicious ? "malicious" : "benign"}`}>{row.is_malicious ? "Malicious" : "Benign"}</span></td>
                     <td><span className={`severity-dot ${row.severity}`} />{row.severity}</td>
                   </tr>
                 ))}
-                {!visibleRows.length && <tr><td colSpan={5} className="empty-cell">No rows match this filter.</td></tr>}
+                {!visibleRows.length && <tr><td colSpan={evaluation?.available ? 6 : 5} className="empty-cell">No rows match this filter.</td></tr>}
               </tbody>
             </table>
           </div>
