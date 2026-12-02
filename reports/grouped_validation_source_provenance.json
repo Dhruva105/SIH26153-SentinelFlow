@@ -1,0 +1,16 @@
+{
+  "accessible_source_rows_total": 2699055,
+  "saved_repository_profile_rows_total": 2830743,
+  "difference_rows": 131688,
+  "source_file_rows_read": {
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX (1).csv": 225745,
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv": 286467,
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv": 191033,
+    "Monday-WorkingHours.pcap_ISCX.csv": 529918,
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv": 288602,
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv": 170366,
+    "Tuesday-WorkingHours.pcap_ISCX.csv": 445909,
+    "Wednesday-workingHours.pcap_ISCX.csv": 561015
+  },
+  "profile_discrepancy": "The accessible Wednesday CSV contained 561015 rows in this run, while the saved repository dataset profile records 692703 for that file. The grouped validation metrics describe the files actually processed; reconcile the Wednesday source-file version before claiming exact reproduction of the saved profile."
+}
