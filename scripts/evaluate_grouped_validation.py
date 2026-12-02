@@ -75,6 +75,7 @@ def make_capture_day_sample(
 
     sampled_parts: list[pd.DataFrame] = []
     feature_columns: list[str] | None = None
+    missing_target_rows_dropped = 0
 
     for file_index, path in enumerate(files):
         day = capture_day(path.name)
@@ -86,6 +87,11 @@ def make_capture_day_sample(
             if "Label" not in chunk.columns:
                 raise ValueError(f"{path.name} has no Label target column.")
             chunk["Label"] = chunk["Label"].map(normalise_label)
+            invalid_target = chunk["Label"].eq("Unknown")
+            missing_target_rows_dropped += int(invalid_target.sum())
+            chunk = chunk.loc[~invalid_target].copy()
+            if chunk.empty:
+                continue
             current_features = select_feature_columns(chunk)
 
             if feature_columns is None:
@@ -127,6 +133,7 @@ def make_capture_day_sample(
 
     sample = pd.concat(final_parts, ignore_index=True)
     sample = sample.sample(frac=1.0, random_state=SEED).reset_index(drop=True)
+    sample.attrs["missing_target_rows_dropped"] = missing_target_rows_dropped
     print(
         f"[sample] selected {len(sample):,} rows, {sample['Label'].nunique()} classes, "
         f"{sample['__capture_day'].nunique()} capture days",
@@ -445,6 +452,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         "## Executive summary", "",
         f"- Method: **{summary['method']}**.",
         f"- Grouping unit: **{summary['split_unit']}**.",
+        f"- Rows with missing/invalid `Label` excluded before sampling: **{summary.get('missing_target_rows_dropped', 0):,}**.",
         f"- Sample: **{summary['sample_rows']:,} rows**, **{summary['feature_count']} features**, "
         f"**{summary['class_count']} labels**, across {len(summary['capture_days'])} capture days.",
         f"- Overall out-of-fold accuracy: **{overall['accuracy']:.4%}**.",
@@ -559,6 +567,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
             f"Unique feature groups: {summary['unique_feature_groups']:,}",
             f"Exact duplicate rows beyond unique groups: {summary['duplicate_rows_beyond_unique_groups']:,}",
             f"Rows / features / classes: {summary['sample_rows']:,} / {summary['feature_count']} / {summary['class_count']}",
+            f"Rows with missing/invalid Label excluded: {summary.get('missing_target_rows_dropped', 0):,}",
             f"Overall OOF accuracy: {overall['accuracy']:.4%}",
             f"Overall OOF macro F1: {overall['macro_f1']:.4f}",
             f"Overall OOF weighted F1: {overall['weighted_f1']:.4f}",
@@ -640,6 +649,7 @@ def main() -> None:
     result = run_grouped_validation(sample, feature_columns, n_splits=args.n_splits)
     result["summary"]["per_class_cap"] = args.per_class_cap
     result["summary"]["per_chunk_cap"] = args.per_chunk_cap
+    result["summary"]["missing_target_rows_dropped"] = int(sample.attrs.get("missing_target_rows_dropped", 0))
     result["summary"]["elapsed_seconds"] = round(time.perf_counter() - started, 3)
     write_research_artifacts(
         result, output_dir=args.output_dir, figures_dir=args.figures_dir,
