@@ -70,10 +70,10 @@ def test_labelled_csv_returns_ground_truth_evaluation(monkeypatch):
 
     monkeypatch.setattr(main_module, "predict_frame", fake_predict)
     csv_text = (
-        "Flow Duration,Total Fwd Packets,Label\\n"
-        "10,2,BENIGN\\n"
-        "20,4,DDoS\\n"
-        "30,6,DDoS\\n"
+        "Flow Duration,Total Fwd Packets,Label\n"
+        "10,2,BENIGN\n"
+        "20,4,DDoS\n"
+        "30,6,DDoS\n"
     )
     response = TestClient(app).post(
         "/analyze/file",
@@ -105,7 +105,7 @@ def test_unlabelled_csv_still_predicts_without_accuracy(monkeypatch):
             "top_alternative": ["DDoS"],
         }, index=frame.index),
     )
-    csv_text = "Flow Duration,Total Fwd Packets\\n10,2\\n"
+    csv_text = "Flow Duration,Total Fwd Packets\n10,2\n"
     response = TestClient(app).post(
         "/analyze/file",
         files={"file": ("unlabelled.csv", csv_text.encode("utf-8"), "text/csv")},
