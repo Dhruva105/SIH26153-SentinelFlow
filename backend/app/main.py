@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import (
     ALLOWED_ORIGINS, ARTIFACT_PATH, MAX_UPLOAD_BYTES, MAX_UPLOAD_ROWS, METRICS_PATH
 )
-from app.ml.pipeline import load_model, normalise_columns, predict_frame
+from app.ml.pipeline import load_model, normalise_columns, normalise_label, predict_frame
 from app.ml.evaluation import evaluate_labels
 from app.ml.temporal import analyse_temporal
 from app.schemas.traffic import BatchRequest, FlowRequest
@@ -163,6 +163,23 @@ async def analyze_file(file: UploadFile = File(...)) -> dict:
             )
         except ValueError as exc:
             evaluation = {"available": False, "reason": str(exc)}
+    export_frame = pd.DataFrame({
+        "flow_id": [f"FLW-{index + 1:05d}" for index in range(len(output))],
+        "actual_label": (
+            frame["Label"].map(
+                lambda value: None if pd.isna(value) else normalise_label(value)
+            ).tolist()
+            if "Label" in frame.columns
+            else [None] * len(output)
+        ),
+        "predicted_label": output["predicted_label"].astype(str).tolist(),
+        "confidence": output["confidence"].astype(float).tolist(),
+        "status": output["is_malicious"].map(
+            lambda value: "Malicious" if bool(value) else "Benign"
+        ).tolist(),
+        "severity": output["severity"].astype(str).tolist(),
+        "top_alternative": output["top_alternative"].astype(str).tolist(),
+    })
     record_alerts(output.to_dict(orient="records"))
     return {
         "filename": file.filename,
@@ -172,6 +189,8 @@ async def analyze_file(file: UploadFile = File(...)) -> dict:
         "class_distribution": output["predicted_label"].value_counts().to_dict(),
         "predictions": response.head(500).to_dict(orient="records"),
         "truncated_preview": len(response) > 500,
+        "export_row_count": len(export_frame),
+        "predictions_csv": export_frame.to_csv(index=False),
         "evaluation": evaluation,
         "temporal_analysis": temporal,
     }
