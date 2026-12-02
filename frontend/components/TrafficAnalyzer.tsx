@@ -101,7 +101,7 @@ export function TrafficAnalyzer() {
     const columns = ["predicted_label", "confidence", "is_malicious", "severity", "top_alternative"];
     const csv = [columns.join(","), ...rows.map((row) => columns.map((key) =>
       JSON.stringify(row[key] ?? "")
-    ).join(","))].join("\\n");
+    ).join(","))].join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const link = document.createElement("a"); link.href = url; link.download = "sentinelflow-predictions-preview.csv"; link.click();
     URL.revokeObjectURL(url);
