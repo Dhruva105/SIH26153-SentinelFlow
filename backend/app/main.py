@@ -13,6 +13,7 @@ from app.core.config import (
     ALLOWED_ORIGINS, ARTIFACT_PATH, MAX_UPLOAD_BYTES, MAX_UPLOAD_ROWS, METRICS_PATH
 )
 from app.ml.pipeline import load_model, normalise_columns, predict_frame
+from app.ml.evaluation import evaluate_labels
 from app.ml.temporal import analyse_temporal
 from app.schemas.traffic import BatchRequest, FlowRequest
 from app.services.alerts import get_alerts, record_alerts
@@ -149,6 +150,19 @@ async def analyze_file(file: UploadFile = File(...)) -> dict:
     output = predictions.reset_index(drop=True)
     temporal = analyse_temporal(frame, output)
     response = output.join(frame.reset_index(drop=True), rsuffix="_input")
+    evaluation = {
+        "available": False,
+        "reason": "No Label column was found. Predictions are available, but accuracy cannot be calculated.",
+    }
+    if "Label" in frame.columns:
+        try:
+            evaluation = evaluate_labels(
+                frame["Label"],
+                output["predicted_label"],
+                model_labels=bundle.get("labels", []),
+            )
+        except ValueError as exc:
+            evaluation = {"available": False, "reason": str(exc)}
     record_alerts(output.to_dict(orient="records"))
     return {
         "filename": file.filename,
@@ -158,6 +172,7 @@ async def analyze_file(file: UploadFile = File(...)) -> dict:
         "class_distribution": output["predicted_label"].value_counts().to_dict(),
         "predictions": response.head(500).to_dict(orient="records"),
         "truncated_preview": len(response) > 500,
+        "evaluation": evaluation,
         "temporal_analysis": temporal,
     }
 
