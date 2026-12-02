@@ -203,7 +203,7 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
             known_labels = sorted(set(known_true).union(set(known_pred)))
             known_scores = _score(known_true, known_pred, known_labels)
 
-        test_days = sorted(groups if False else sample.iloc[test_idx]["__capture_day"].unique().tolist())
+        test_days = sorted(sample.iloc[test_idx]["__capture_day"].unique().tolist())
         train_days = sorted(sample.iloc[train_idx]["__capture_day"].unique().tolist())
         unseen_classes = sorted(set(y_test.iloc[np.flatnonzero(unseen_mask)]))
         fold_results.append({
@@ -254,6 +254,17 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
     )
     days_by_class = sample.groupby("Label")["__capture_day"].agg(lambda values: sorted(set(values))).to_dict()
     actual_counts = oof["actual_label"].value_counts().to_dict()
+    group_labels = pd.DataFrame({"feature_group": groups, "label": y})
+    label_counts_per_group = group_labels.groupby("feature_group")["label"].nunique()
+    conflicting_groups = set(label_counts_per_group[label_counts_per_group > 1].index)
+    conflicting_rows = group_labels["feature_group"].isin(conflicting_groups)
+    conflicting_label_pairs = (
+        group_labels.loc[conflicting_rows]
+        .groupby(["feature_group", "label"])
+        .size()
+        .rename("rows")
+        .reset_index()
+    )
     predicted_counts = oof["predicted_label"].value_counts().to_dict()
 
     class_metrics = []
@@ -295,6 +306,7 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
         "class_metrics": pd.DataFrame(class_metrics),
         "error_pairs": error_pairs,
         "feature_importance": feature_importance,
+        "duplicate_label_conflicts": conflicting_label_pairs,
         "confusion_matrix": {
             "labels": labels,
             "matrix": confusion_matrix(oof["actual_label"], oof["predicted_label"], labels=labels).tolist(),
@@ -309,6 +321,8 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
             "capture_days": sorted(sample["__capture_day"].unique().tolist()),
             "unique_feature_groups": int(groups.nunique()),
             "duplicate_rows_beyond_unique_groups": int(len(groups) - groups.nunique()),
+            "feature_groups_with_conflicting_labels": int(len(conflicting_groups)),
+            "rows_in_feature_groups_with_conflicting_labels": int(conflicting_rows.sum()),
             "source_files": sorted(sample["__source_file"].unique().tolist()),
             "overall_oof": overall_scores,
             "known_class_rows": int(len(known_rows)),
@@ -339,6 +353,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
     class_metrics: pd.DataFrame = result["class_metrics"]
     errors: pd.DataFrame = result["error_pairs"]
     feature_importance: pd.DataFrame = result["feature_importance"]
+    duplicate_label_conflicts: pd.DataFrame = result["duplicate_label_conflicts"]
     oof: pd.DataFrame = result["oof_predictions"]
     confusion = result["confusion_matrix"]
     labels = confusion["labels"]
@@ -351,6 +366,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
             "class_metrics": class_metrics.to_dict(orient="records"),
             "error_pairs": errors.to_dict(orient="records"),
             "feature_importance": feature_importance.to_dict(orient="records"),
+            "duplicate_label_conflicts": duplicate_label_conflicts.to_dict(orient="records"),
             "confusion_matrix": confusion,
         }, indent=2),
         encoding="utf-8",
@@ -358,6 +374,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
     class_metrics.to_csv(output_dir / "grouped_validation_per_class.csv", index=False)
     errors.to_csv(output_dir / "grouped_validation_misclassification_pairs.csv", index=False)
     feature_importance.to_csv(output_dir / "grouped_validation_feature_importance.csv", index=False)
+    duplicate_label_conflicts.to_csv(output_dir / "grouped_validation_duplicate_label_conflicts.csv", index=False)
     pd.DataFrame(result["folds"]).to_csv(output_dir / "grouped_validation_folds.csv", index=False)
     oof.to_csv(output_dir / "grouped_validation_oof_predictions.csv", index=False)
 
@@ -488,8 +505,9 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
             "", "## Previous record-level reference (not directly comparable)", "",
             f"The earlier random record-level run reported accuracy {float(old_reference['accuracy']):.4%} "
             f"and macro F1 {float(old_reference['macro_f1']):.4f} using: {old_reference['split']}. "
-            "This grouped evaluation holds out entire capture days and answers a stricter generalisation "
-            "question. Do not treat the two figures as a like-for-like comparison.",
+            "This grouped evaluation keeps exact duplicate numeric feature rows together in each fold. "
+            "It reduces exact-row leakage, but is not a capture-day or unseen-network validation. "
+            "Do not treat the two figures as a like-for-like comparison.",
         ]
     lines += [
         "", "## Method and interpretation limits", "",
@@ -497,8 +515,8 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         "- The existing SentinelFlow LightGBM settings are held fixed; this script does not select a new production model.",
         "- Exact-feature grouping prevents identical numeric rows from crossing folds, but it cannot identify near-duplicates or repeated sessions with slightly different flow statistics because the export has no stable flow/session ID.",
         "- CIC-IDS2017 labels are strongly tied to capture days. The source-day audit below marks labels seen on only one day; their performance here does not establish generalisation to a new day.",
-        "- Attack labels confined to one day are unseen when that day is held out. The report flags these classes "
-        "instead of hiding this limitation.",
+        "- Attack labels are strongly associated with capture day. Classes found on a single day can still appear in both training and test folds under duplicate-grouped splitting; the report exposes this source-day confounding.",
+        "- Identical numeric feature rows with conflicting labels are counted and written to a separate diagnostic CSV.",
         "- Results describe this dataset and split design, not production-network performance.",
         "- This experiment evaluates flow classification only; it does not validate temporal attack progression.",
         "", "## Reproducibility", "",
@@ -506,7 +524,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         f"- Per-class cap: {summary['per_class_cap']}.",
         f"- Per-chunk cap: {summary['per_chunk_cap']}.",
         "- Sampling follows scripts/train_model.py so the same deterministic sample is used.",
-        "- Out-of-fold predictions, fold summaries and class error tables are included as CSV files.",
+        "- Out-of-fold predictions, fold summaries, class error tables, duplicate-label conflicts and feature importance are included as CSV files.",
         "- Capture-day presence is reported per class to expose dataset collection confounding. It is not used as the primary split group because most attack labels occur on only one day.",
     ]
     (output_dir / "CIC-IDS2017_grouped_validation_report.md").write_text("\n".join(lines), encoding="utf-8")
