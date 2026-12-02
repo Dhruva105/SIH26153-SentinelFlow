@@ -52,7 +52,7 @@ def make_group_folds(y, groups, n_splits: int = 5) -> list[tuple[np.ndarray, np.
     splits = list(splitter.split(np.zeros(len(y_values)), y_values, group_values))
     tested = np.concatenate([test_idx for _, test_idx in splits])
     if len(tested) != len(y_values) or len(np.unique(tested)) != len(y_values):
-        raise RuntimeError("GroupKFold did not place every row in exactly one test fold.")
+        raise RuntimeError("StratifiedGroupKFold did not place every row in exactly one test fold.")
     for train_idx, test_idx in splits:
         if set(group_values[train_idx]).intersection(set(group_values[test_idx])):
             raise RuntimeError("Group leakage detected: a capture group appears in train and test.")
@@ -281,7 +281,7 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
             "predicted_count": int(predicted_counts.get(label, 0)),
             "capture_days_with_class": days,
             "capture_day_count": len(days),
-            "cross_day_class_validation_possible": len(days) >= 2,
+            "observed_on_multiple_capture_days": len(days) >= 2,
         })
 
     error_rows = oof.loc[~oof["correct"]]
@@ -455,7 +455,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         lines.append("No test rows had a class represented in their corresponding training fold.")
     lines += [
         "", "## Per-class performance", "",
-        "| Class | Precision | Recall | F1 | Support | Capture days | Cross-day class test possible |",
+        "| Class | Precision | Recall | F1 | Support | Capture days | Observed on multiple capture days |",
         "|---|---:|---:|---:|---:|---|:---:|",
     ]
     for row in class_metrics.to_dict(orient="records"):
@@ -463,7 +463,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
             f"| {row['label']} | {row['precision']:.4f} | {row['recall']:.4f} | "
             f"{row['f1_score']:.4f} | {row['support']:,} | "
             f"{', '.join(row['capture_days_with_class'])} | "
-            f"{'Yes' if row['cross_day_class_validation_possible'] else 'No'} |"
+            f"{'Yes' if row['observed_on_multiple_capture_days'] else 'No'} |"
         )
     lines += [
         "", "## Fold results", "",
