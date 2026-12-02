@@ -107,6 +107,36 @@ python scripts\train_model.py --input-dir data\raw\CIC-IDS2017
 
 The training script uses a deterministic per-class sample, a fixed seed, a stratified holdout, and compares Decision Tree, Extra Trees and LightGBM. It writes a new model artifact and refreshes metrics, class reports and figures.
 
+## Leakage-resistant grouped validation
+
+To check whether the current LightGBM configuration generalises to a capture day it did not train on, run the separate grouped-validation experiment. It groups all original source CSVs by the weekday in their filename. In particular, both Thursday files stay in the Thursday group and all Friday files stay in the Friday group.
+
+Install the report dependencies:
+
+```powershell
+pip install -r requirements-research.txt
+```
+
+Run from the repository root after placing the eight original files in `data/raw/CIC-IDS2017/`:
+
+```powershell
+python scripts/evaluate_grouped_validation.py --input-dir data/raw/CIC-IDS2017
+```
+
+The default run uses five GroupKFold folds, one held-out capture day per fold, the same deterministic class-aware sample caps as the existing training script, and the existing LightGBM settings. It does not retrain or replace `models/model.joblib`.
+
+Outputs are written separately:
+- `reports/CIC-IDS2017_grouped_validation_report.pdf` and `.md`
+- `reports/grouped_validation.json`
+- `reports/grouped_validation_folds.csv`
+- `reports/grouped_validation_per_class.csv`
+- `reports/grouped_validation_misclassification_pairs.csv`
+- `reports/grouped_validation_oof_predictions.csv`
+- `reports/grouped_validation_feature_importance.csv`
+- `research/figures/grouped_*.png`
+
+This split is stricter than a random row split, but the supplied CSVs do not contain a stable flow/session identifier. Day grouping therefore reduces same-day leakage; it cannot prove that duplicates never cross capture days. Some attack labels occur on only one day. The report marks those test records as unseen-class cases and presents known-class performance separately. Do not describe grouped results as production-network performance.
+
 ## Tests
 
 ```powershell
