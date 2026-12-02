@@ -35,10 +35,9 @@ def evaluate_labels(
         raise ValueError("No non-empty ground-truth labels were found in the uploaded file.")
 
     observed = set(y_true) | set(y_pred)
-    preferred_labels = [
-        normalise_label(label)
-        for label in (model_labels or [])
-    ]
+    preferred_labels = list(dict.fromkeys(
+        normalise_label(label) for label in (model_labels or [])
+    ))
     labels = [label for label in preferred_labels if label in observed]
     labels.extend(sorted(observed.difference(labels)))
 
