@@ -55,6 +55,9 @@ def evaluate_labels(
     model_label_set = {normalise_label(label) for label in (model_labels or [])}
     actual_classes_outside_model = sorted(set(y_true).difference(model_label_set))
 
+    actual_counts = pd.Series(y_true).value_counts().to_dict()
+    predicted_counts = pd.Series(y_pred).value_counts().to_dict()
+
     class_metrics = []
     for label in labels:
         item = report[label]
@@ -65,6 +68,8 @@ def evaluate_labels(
                 "recall": float(item["recall"]),
                 "f1_score": float(item["f1-score"]),
                 "support": int(item["support"]),
+                "actual_count": int(actual_counts.get(label, 0)),
+                "predicted_count": int(predicted_counts.get(label, 0)),
             }
         )
 
