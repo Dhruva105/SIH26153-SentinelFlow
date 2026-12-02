@@ -20,6 +20,11 @@ def test_evaluate_labels_returns_expected_metrics_and_confusion_matrix():
         [1, 1, 0],
         [0, 0, 1],
     ]
+    by_label = {item["label"]: item for item in result["class_metrics"]}
+    assert by_label["DDoS"]["actual_count"] == 2
+    assert by_label["DDoS"]["predicted_count"] == 1
+    assert by_label["BENIGN"]["actual_count"] == 1
+    assert by_label["BENIGN"]["predicted_count"] == 2
 
 
 def test_evaluate_labels_excludes_missing_targets_and_normalises_names():
