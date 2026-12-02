@@ -83,5 +83,5 @@ def test_grouped_validation_marks_a_class_unseen_when_its_only_day_is_held_out(m
     assert result["summary"]["classes_confined_to_one_capture_day"] == ["RareAttack"]
     assert len(result["folds"]) == 5
     assert result["oof_predictions"]["fold"].nunique() == 5
-    assert result["class_metrics"].set_index("label").loc["RareAttack", "cross_day_class_validation_possible"] is False
+    assert not bool(result["class_metrics"].set_index("label").loc["RareAttack", "cross_day_class_validation_possible"])
     assert result["summary"]["correct_predictions"] + result["summary"]["incorrect_predictions"] == len(sample)
