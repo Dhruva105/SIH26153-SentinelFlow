@@ -295,6 +295,10 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
         )
 
     feature_matrix = np.vstack(importance_by_fold)
+    fold_accuracy = np.asarray([item["accuracy_all_test_rows"] for item in fold_results], dtype=float)
+    fold_macro_f1 = np.asarray([item["macro_f1_all_classes"] for item in fold_results], dtype=float)
+    fold_weighted_f1 = np.asarray([item["weighted_f1_all_classes"] for item in fold_results], dtype=float)
+    std_ddof = 1 if len(fold_results) > 1 else 0
     feature_importance = pd.DataFrame({
         "feature": feature_columns,
         "mean_split_importance": feature_matrix.mean(axis=0),
@@ -325,6 +329,12 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
             "rows_in_feature_groups_with_conflicting_labels": int(conflicting_rows.sum()),
             "source_files": sorted(sample["__source_file"].unique().tolist()),
             "overall_oof": overall_scores,
+            "fold_accuracy_mean": float(fold_accuracy.mean()),
+            "fold_accuracy_std": float(fold_accuracy.std(ddof=std_ddof)),
+            "fold_macro_f1_mean": float(fold_macro_f1.mean()),
+            "fold_macro_f1_std": float(fold_macro_f1.std(ddof=std_ddof)),
+            "fold_weighted_f1_mean": float(fold_weighted_f1.mean()),
+            "fold_weighted_f1_std": float(fold_weighted_f1.std(ddof=std_ddof)),
             "known_class_rows": int(len(known_rows)),
             "unseen_class_rows": int(oof_unseen_class.sum()),
             "known_class_only_oof": known_scores,
@@ -440,6 +450,10 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         f"- Overall out-of-fold accuracy: **{overall['accuracy']:.4%}**.",
         f"- Overall out-of-fold macro F1: **{overall['macro_f1']:.4f}**.",
         f"- Overall out-of-fold weighted F1: **{overall['weighted_f1']:.4f}**.",
+        f"- Mean fold accuracy: **{summary['fold_accuracy_mean']:.4%} ± {summary['fold_accuracy_std']:.4%} SD**.",
+        f"- Mean fold macro F1: **{summary['fold_macro_f1_mean']:.4f} ± {summary['fold_macro_f1_std']:.4f} SD**.",
+        f"- Feature groups with conflicting labels: **{summary['feature_groups_with_conflicting_labels']:,}** "
+        f"({summary['rows_in_feature_groups_with_conflicting_labels']:,} rows).",
         f"- Correct / incorrect predictions: **{summary['correct_predictions']:,} / {summary['incorrect_predictions']:,}**.",
         f"- Rows whose actual class was absent from that fold's training data: **{summary['unseen_class_rows']:,}**.",
         "", "## Seen-class performance", "",
@@ -467,7 +481,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         )
     lines += [
         "", "## Fold results", "",
-        "| Fold | Held-out day | Train rows | Test rows | Accuracy | Macro F1 | Unseen classes |",
+        "| Fold | Test source days | Train rows | Test rows | Accuracy | Macro F1 | Unseen classes |",
         "|---:|---|---:|---:|---:|---:|---|",
     ]
     for fold in result["folds"]:
@@ -488,6 +502,10 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         for row in errors.head(15).to_dict(orient="records"):
             lines.append(f"| {row['actual_label']} | {row['predicted_label']} | {row['errors']:,} |")
     lines += [
+        "", "## Exact-feature groups with conflicting labels", "",
+        f"- Conflicting feature groups: **{summary['feature_groups_with_conflicting_labels']:,}**.",
+        f"- Rows in those groups: **{summary['rows_in_feature_groups_with_conflicting_labels']:,}**.",
+        "See `grouped_validation_duplicate_label_conflicts.csv` for each fingerprint and its label counts.",
         "", "## Feature importance", "",
         "Importance is the mean LightGBM split-count importance over grouped folds. "
         "It describes how often a feature was used for splits; it is not causal evidence "
