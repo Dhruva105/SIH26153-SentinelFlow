@@ -62,11 +62,15 @@ The API is intentionally stateless except for an in-memory session alert queue. 
 - `GET /model-info`: selected model, feature count and class list are present.
 - `GET /analytics`: source profile and measured experiment results load.
 - `POST /predict`: one numeric flow returns predicted label, confidence, malicious flag and severity.
-- `POST /analyze/file`: compatible CSV upload returns a prediction preview and explicit timestamp availability.
+- `POST /analyze/file`: compatible CSV upload returns a prediction preview and explicit timestamp availability. If the CSV includes non-empty `Label` values, it also returns batch accuracy, macro precision/recall/F1, weighted F1, per-class metrics and a confusion matrix. `Label` is used only after prediction for evaluation and is never a model input.
 - Frontend `/dashboard`: historical metrics appear; live API status shows connected.
-- Upload a small CSV with the required numeric feature fields and confirm that batch results render.
+- Upload a small CSV with the required numeric CIC-IDS2017-compatible fields and confirm that batch results render.\n- Upload a labelled CSV with a `Label` column and verify the ground-truth evaluation report. Upload an unlabelled CSV and verify that predictions still work while evaluation is marked unavailable.
 
-## Evaluation interpretation\n\nBatch evaluation compares predicted labels with the uploaded `Label` column. It is descriptive for that uploaded file. Do not describe it as an independent test score unless the uploaded records were held out from model training, preprocessing fit, hyperparameter selection and model selection. CIC-IDS2017 data can contain duplicate or closely related flows; record-level splits may leak related records across partitions. The dashboard's saved experiment metrics and per-upload metrics are separate results and must not be combined.\n\n## 5. Troubleshooting
+## Evaluation interpretation
+
+Batch evaluation compares predictions with the uploaded `Label` column. It is descriptive for that uploaded file. Do not describe it as an independent test score unless the uploaded records were held out from model training, preprocessing fitting, hyperparameter selection and model selection. CIC-IDS2017 data can contain duplicate or closely related flows; record-level splits may leak related flows across partitions. The dashboard's saved experiment metrics and per-upload metrics are separate results and must not be combined.
+
+## 5. Troubleshooting
 
 | Symptom | Likely cause | Action |
 |---|---|---|
@@ -75,7 +79,7 @@ The API is intentionally stateless except for an in-memory session alert queue. 
 | Browser CORS error | Frontend origin not allowed | Set exact origin in `CORS_ORIGINS`, no trailing slash |
 | Frontend shows saved results only | API is unreachable | Check `NEXT_PUBLIC_API_BASE_URL`, backend health and HTTPS |
 | CSV upload returns 413 | Upload or row limit exceeded | Reduce CSV size/rows or adjust host limits cautiously |
-| Model feature mismatch | Input columns differ | Include numeric CIC-IDS2017-compatible fields; missing columns are imputed but incompatible schemas may reduce validity |
+| Model feature mismatch | Input columns differ | Include numeric CIC-IDS2017-compatible fields; missing columns are imputed but incompatible schemas may reduce validity |\n| Evaluation unavailable | CSV has no usable `Label` column | Predictions remain available; accuracy and class metrics require ground-truth labels |
 | Slow cold start | Free-tier service spin-down | Check current plan behavior and logs; don't assume always-on capacity |
 
 ## Local alternative
