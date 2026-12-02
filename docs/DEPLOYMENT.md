@@ -82,6 +82,30 @@ Batch evaluation compares predictions with the uploaded `Label` column. It is de
 | Model feature mismatch | Input columns differ | Include numeric CIC-IDS2017-compatible fields; missing columns are imputed but incompatible schemas may reduce validity |\n| Evaluation unavailable | CSV has no usable `Label` column | Predictions remain available; accuracy and class metrics require ground-truth labels |
 | Slow cold start | Free-tier service spin-down | Check current plan behavior and logs; don't assume always-on capacity |
 
+## Capture-day grouped validation
+
+A stricter research evaluation is available as a separate local experiment. It uses the original CIC-IDS2017 source filenames to keep all CSVs from the same weekday in one group, then performs five-fold GroupKFold validation. It reuses the current LightGBM configuration and does not overwrite the deployed model artifact.
+
+Install the research dependencies from the repository root:
+
+```powershell
+pip install -r requirements-research.txt
+```
+
+Place the eight original CIC-IDS2017 CSVs under `data/raw/CIC-IDS2017/`, then run:
+
+```powershell
+python scripts/evaluate_grouped_validation.py --input-dir data/raw/CIC-IDS2017
+```
+
+The script writes a PDF and Markdown report plus JSON/CSV out-of-fold predictions, fold results, per-class metrics, misclassification pairs, feature importance and diagnostic figures. The PDF is written to `reports/CIC-IDS2017_grouped_validation_report.pdf`.
+
+Interpretation limits:
+- Source grouping is by capture day, not a flow/session ID. It prevents rows from the same supplied day being split across train and test, but cannot prove that duplicate flows never occur across different days.
+- Some attack labels occur on one capture day only. Such records are flagged as unseen classes for the corresponding fold. The report separately shows performance on rows whose true class was present in training.
+- These results evaluate flow classification on CIC-IDS2017, not live traffic or temporal attack progression.
+- This grouped evaluation does not replace or overwrite the current production LightGBM model.
+
 ## Local alternative
 
 ```powershell
