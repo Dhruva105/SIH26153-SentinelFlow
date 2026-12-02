@@ -225,7 +225,7 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
             "training_seconds": round(train_seconds, 3),
         })
         print(
-            f"[fold {fold_number}] test={','.join(test_days)} rows={len(test_idx):,} "
+            f"[fold {fold_number}] test_source_days={','.join(test_days)} rows={len(test_idx):,} "
             f"accuracy={fold_scores['accuracy']:.4f} macro_f1={fold_scores['macro_f1']:.4f} "
             f"unseen_classes={len(unseen_classes)}",
             flush=True,
@@ -552,7 +552,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         fig = plt.figure(figsize=(11.7, 8.3))
         fig.text(0.07, 0.92, "CIC-IDS2017 Grouped Validation", fontsize=22, weight="bold")
         fig.text(0.07, 0.87, "SentinelFlow | Exact-duplicate grouped LightGBM evaluation", fontsize=11)
-        y_position = 0.79
+        y_position = 0.86
         summary_lines = [
             f"Method: {summary['method']}",
             f"Capture days represented in sample: {', '.join(summary['capture_days'])}",
@@ -567,8 +567,8 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         ]
         for line in summary_lines:
             fig.text(0.08, y_position, line, fontsize=12)
-            y_position -= 0.055
-        fig.text(0.08, 0.31, "Fold results", fontsize=14, weight="bold")
+            y_position -= 0.042
+        fig.text(0.08, 0.27, "Fold results", fontsize=14, weight="bold")
         fold_table = [[
             str(f["fold"]), ", ".join(f["test_source_capture_days"]),
             f"{f['train_rows']:,}", f"{f['test_rows']:,}",
