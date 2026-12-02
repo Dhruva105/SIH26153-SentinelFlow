@@ -78,3 +78,8 @@ Split importance describes how often a feature is used by the model. It is not c
 The previous record-level holdout reported 98.41% accuracy and 0.9424 macro F1. The new exact-duplicate-grouped result is 98.29% accuracy and 0.9255 macro F1. The protocols differ, so they are not a like-for-like comparison.
 
 See the PDF and CSV files in the downloadable validation package for charts, confusion matrix counts, all per-class results, fold details, feature importance and all out-of-fold predictions.
+
+
+## Source-file provenance check
+
+The eight CSVs read for this run contain **2,699,055 rows**. The repository's existing `reports/dataset_profile.json` records **2,830,743 rows**, a difference of **131,688**. The accessible Wednesday CSV contained **561,015 rows**, while the saved profile lists **692,703** for that file. The grouped metrics in this report describe the files actually processed. Reconcile the Wednesday file version before claiming that this run exactly reproduces the saved dataset profile.
