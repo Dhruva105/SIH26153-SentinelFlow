@@ -13,7 +13,7 @@ import pandas as pd
 from lightgbm import LGBMClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score, precision_score, recall_score
-from sklearn.model_selection import GroupKFold
+from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,14 +35,20 @@ def capture_day(filename: str) -> str:
     return match.group(1).title()
 
 
+def duplicate_feature_groups(features: pd.DataFrame) -> np.ndarray:
+    """Fingerprint exact numeric feature rows; the target label is deliberately excluded."""
+    clean = features.replace([np.inf, -np.inf], np.nan)
+    return pd.util.hash_pandas_object(clean, index=False, categorize=True).astype("uint64").astype(str).to_numpy()
+
+
 def make_group_folds(y, groups, n_splits: int = 5) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Make deterministic GroupKFold splits and verify strict group separation."""
+    """Make stratified folds while ensuring an exact feature fingerprint never crosses a split."""
     y_values = np.asarray(y)
     group_values = np.asarray(groups)
     unique_groups = np.unique(group_values)
     if n_splits < 2 or n_splits > len(unique_groups):
         raise ValueError(f"n_splits must be between 2 and the number of groups ({len(unique_groups)}).")
-    splitter = GroupKFold(n_splits=n_splits)
+    splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=SEED)
     splits = list(splitter.split(np.zeros(len(y_values)), y_values, group_values))
     tested = np.concatenate([test_idx for _, test_idx in splits])
     if len(tested) != len(y_values) or len(np.unique(tested)) != len(y_values):
@@ -154,11 +160,11 @@ def _score(y_true, y_pred, labels: list[str]) -> dict[str, float]:
 
 
 def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_splits: int = 5) -> dict[str, Any]:
-    """Run out-of-fold LightGBM predictions with entire capture days held out."""
+    """Run out-of-fold LightGBM predictions with exact duplicate feature rows kept together."""
     labels = sorted(sample["Label"].astype(str).unique().tolist())
     X = sample[feature_columns].replace([np.inf, -np.inf], np.nan)
     y = sample["Label"].astype(str).reset_index(drop=True)
-    groups = sample["__capture_day"].astype(str).reset_index(drop=True)
+    groups = pd.Series(duplicate_feature_groups(X), name="feature_fingerprint")
     splits = make_group_folds(y, groups, n_splits=n_splits)
 
     oof_prediction = np.empty(len(sample), dtype=object)
@@ -197,13 +203,15 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
             known_labels = sorted(set(known_true).union(set(known_pred)))
             known_scores = _score(known_true, known_pred, known_labels)
 
-        test_days = sorted(group_test.unique().tolist())
-        train_days = sorted(group_train.unique().tolist())
+        test_days = sorted(groups if False else sample.iloc[test_idx]["__capture_day"].unique().tolist())
+        train_days = sorted(sample.iloc[train_idx]["__capture_day"].unique().tolist())
         unseen_classes = sorted(set(y_test.iloc[np.flatnonzero(unseen_mask)]))
         fold_results.append({
             "fold": fold_number,
-            "test_capture_days": test_days,
-            "train_capture_days": train_days,
+            "test_source_capture_days": test_days,
+            "train_source_capture_days": train_days,
+            "train_unique_feature_groups": int(group_train.nunique()),
+            "test_unique_feature_groups": int(group_test.nunique()),
             "train_rows": int(len(train_idx)),
             "test_rows": int(len(test_idx)),
             "train_class_count": int(y_train.nunique()),
@@ -292,13 +300,15 @@ def run_grouped_validation(sample: pd.DataFrame, feature_columns: list[str], n_s
             "matrix": confusion_matrix(oof["actual_label"], oof["predicted_label"], labels=labels).tolist(),
         },
         "summary": {
-            "method": f"{n_splits}-fold GroupKFold grouped by capture day",
-            "split_unit": "capture day parsed from original CIC-IDS2017 source filename",
+            "method": f"{n_splits}-fold StratifiedGroupKFold grouped by exact numeric-feature fingerprint",
+            "split_unit": "hash of the complete numeric feature row; Label excluded from grouping",
             "seed": SEED,
             "sample_rows": int(len(sample)),
             "feature_count": int(len(feature_columns)),
             "class_count": int(len(labels)),
-            "capture_days": sorted(groups.unique().tolist()),
+            "capture_days": sorted(sample["__capture_day"].unique().tolist()),
+            "unique_feature_groups": int(groups.nunique()),
+            "duplicate_rows_beyond_unique_groups": int(len(groups) - groups.nunique()),
             "source_files": sorted(sample["__source_file"].unique().tolist()),
             "overall_oof": overall_scores,
             "known_class_rows": int(len(known_rows)),
@@ -382,7 +392,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
     ax.set_yticks(np.arange(len(labels)), labels=labels)
     ax.set_xlabel("Predicted label")
     ax.set_ylabel("Actual label")
-    ax.set_title("Leave-one-capture-day-out confusion matrix")
+    ax.set_title("Exact-duplicate grouped out-of-fold confusion matrix")
     fig.tight_layout()
     confusion_figure = figures_dir / "grouped_validation_confusion_matrix.png"
     fig.savefig(confusion_figure, dpi=180, bbox_inches="tight")
@@ -445,7 +455,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
     ]
     for fold in result["folds"]:
         lines.append(
-            f"| {fold['fold']} | {', '.join(fold['test_capture_days'])} | "
+            f"| {fold['fold']} | {', '.join(fold['test_source_capture_days'])} | "
             f"{fold['train_rows']:,} | {fold['test_rows']:,} | "
             f"{fold['accuracy_all_test_rows']:.4%} | {fold['macro_f1_all_classes']:.4f} | "
             f"{', '.join(fold['unseen_test_classes']) or 'None'} |"
@@ -483,10 +493,10 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         ]
     lines += [
         "", "## Method and interpretation limits", "",
-        "- Every row from a given capture day is held out together in one test fold.",
+        "- Exact duplicate numeric feature rows are assigned to one fold only; the Label target is not part of the grouping fingerprint.",
         "- The existing SentinelFlow LightGBM settings are held fixed; this script does not select a new production model.",
-        "- The supplied CSV export has no stable flow/session ID or timestamp. Day-level grouping is stronger than "
-        "a record-level split, but cannot prove that duplicates never occur across days.",
+        "- Exact-feature grouping prevents identical numeric rows from crossing folds, but it cannot identify near-duplicates or repeated sessions with slightly different flow statistics because the export has no stable flow/session ID.",
+        "- CIC-IDS2017 labels are strongly tied to capture days. The source-day audit below marks labels seen on only one day; their performance here does not establish generalisation to a new day.",
         "- Attack labels confined to one day are unseen when that day is held out. The report flags these classes "
         "instead of hiding this limitation.",
         "- Results describe this dataset and split design, not production-network performance.",
@@ -497,6 +507,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         f"- Per-chunk cap: {summary['per_chunk_cap']}.",
         "- Sampling follows scripts/train_model.py so the same deterministic sample is used.",
         "- Out-of-fold predictions, fold summaries and class error tables are included as CSV files.",
+        "- Capture-day presence is reported per class to expose dataset collection confounding. It is not used as the primary split group because most attack labels occur on only one day.",
     ]
     (output_dir / "CIC-IDS2017_grouped_validation_report.md").write_text("\n".join(lines), encoding="utf-8")
 
@@ -504,11 +515,13 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
     with PdfPages(pdf_path) as pdf:
         fig = plt.figure(figsize=(11.7, 8.3))
         fig.text(0.07, 0.92, "CIC-IDS2017 Grouped Validation", fontsize=22, weight="bold")
-        fig.text(0.07, 0.87, "SentinelFlow | Leave-one-capture-day-out LightGBM evaluation", fontsize=11)
+        fig.text(0.07, 0.87, "SentinelFlow | Exact-duplicate grouped LightGBM evaluation", fontsize=11)
         y_position = 0.79
         summary_lines = [
             f"Method: {summary['method']}",
-            f"Capture days: {', '.join(summary['capture_days'])}",
+            f"Capture days represented in sample: {', '.join(summary['capture_days'])}",
+            f"Unique feature groups: {summary['unique_feature_groups']:,}",
+            f"Exact duplicate rows beyond unique groups: {summary['duplicate_rows_beyond_unique_groups']:,}",
             f"Rows / features / classes: {summary['sample_rows']:,} / {summary['feature_count']} / {summary['class_count']}",
             f"Overall OOF accuracy: {overall['accuracy']:.4%}",
             f"Overall OOF macro F1: {overall['macro_f1']:.4f}",
@@ -521,7 +534,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
             y_position -= 0.055
         fig.text(0.08, 0.31, "Fold results", fontsize=14, weight="bold")
         fold_table = [[
-            str(f["fold"]), ", ".join(f["test_capture_days"]),
+            str(f["fold"]), ", ".join(f["test_source_capture_days"]),
             f"{f['train_rows']:,}", f"{f['test_rows']:,}",
             f"{f['accuracy_all_test_rows']:.3f}", f"{f['macro_f1_all_classes']:.3f}",
             str(len(f["unseen_test_classes"])),
@@ -530,12 +543,12 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         ax.axis("off")
         ax.table(
             cellText=fold_table,
-            colLabels=["Fold", "Test day", "Train", "Test", "Accuracy", "Macro F1", "Unseen"],
+            colLabels=["Fold", "Test source days", "Train", "Test", "Accuracy", "Macro F1", "Unseen"],
             loc="center",
         )
         fig.text(
             0.07, 0.015,
-            "Grouped by capture day. Classes confined to one day cannot be learned in that day's held-out fold.",
+            "Grouped by exact numeric-feature row fingerprint. Source-day/class overlap is audited separately.",
             fontsize=8,
         )
         pdf.savefig(fig, bbox_inches="tight")
@@ -561,10 +574,10 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
         ax.table(cellText=error_table, colLabels=["Actual class", "Predicted class", "Rows"], loc="center")
         fig.text(
             0.08, 0.28,
-            "These are out-of-fold predictions from models trained on other capture days. "
-            "CIC-IDS2017 has no flow/session ID or timestamp in the supplied CSV export, so day-level "
-            "grouping cannot rule out every duplicate across days. Classes confined to one day are unseen "
-            "in that day's training fold. This is a dataset generalisation study, not a production IDS test.",
+            "These are out-of-fold predictions from models trained without the same exact feature rows. "
+            "This prevents exact numeric duplicates crossing folds, but without flow/session IDs it cannot "
+            "remove near-duplicate sessions. CIC-IDS2017 attack labels are strongly associated with capture day; "
+            "the per-class day audit must be considered when interpreting generalisation. This is not a production IDS test.",
             fontsize=11, wrap=True,
         )
         pdf.savefig(fig, bbox_inches="tight")
@@ -575,7 +588,7 @@ def write_research_artifacts(result: dict[str, Any], output_dir: Path, figures_d
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate SentinelFlow LightGBM with capture-day grouped cross-validation.")
+    parser = argparse.ArgumentParser(description="Evaluate SentinelFlow LightGBM with exact-duplicate grouped cross-validation.")
     parser.add_argument("--input-dir", type=Path, default=ROOT / "data" / "raw" / "CIC-IDS2017")
     parser.add_argument("--per-class-cap", type=int, default=12000)
     parser.add_argument("--per-chunk-cap", type=int, default=1800)
