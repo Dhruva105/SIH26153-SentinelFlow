@@ -68,10 +68,14 @@ def evaluate_labels(
             }
         )
 
+    correct_predictions = sum(actual_label == predicted_label for actual_label, predicted_label in zip(y_true, y_pred))
+
     return {
         "available": True,
         "target_column": "Label",
         "rows_evaluated": len(y_true),
+        "correct_predictions": int(correct_predictions),
+        "incorrect_predictions": int(len(y_true) - correct_predictions),
         "rows_excluded_missing_label": rows_excluded,
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "macro_precision": float(macro["precision"]),
