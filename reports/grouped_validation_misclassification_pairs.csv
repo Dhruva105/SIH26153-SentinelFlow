@@ -1,0 +1,16 @@
+actual_label,predicted_label,errors
+Web Attack Brute Force,Web Attack XSS,397
+Web Attack XSS,Web Attack Brute Force,314
+BENIGN,Bot,10
+DoS Slowhttptest,DoS slowloris,7
+DoS Hulk,DoS GoldenEye,7
+Bot,BENIGN,6
+DoS GoldenEye,DoS Hulk,6
+BENIGN,DoS Hulk,5
+Web Attack Sql Injection,Web Attack Brute Force,5
+PortScan,Web Attack Brute Force,4
+BENIGN,DoS Slowhttptest,4
+DoS slowloris,DoS Slowhttptest,4
+BENIGN,PortScan,4
+DDoS,BENIGN,3
+PortScan,DoS Hulk,3

@@ -1,0 +1,21 @@
+feature,mean_split_importance,std_split_importance
+Flow IAT Min,7189.4,96.4212
+Fwd IAT Min,5567.0,188.4304
+Init_Win_bytes_forward,4455.0,156.0397
+Init_Win_bytes_backward,3524.2,200.6334
+Flow Duration,3458.8,203.6511
+Destination Port,3212.6,70.0189
+Bwd Packets/s,2189.0,137.9478
+Fwd IAT Total,1986.4,226.1014
+Flow Packets/s,1745.2,160.0892
+Flow IAT Mean,1726.8,159.1495
+Flow Bytes/s,1547.6,31.7591
+Fwd Packets/s,1472.8,118.2225
+Fwd IAT Std,1460.6,120.8298
+Flow IAT Max,1431.2,103.8603
+Fwd IAT Max,1258.2,160.2278
+Bwd IAT Min,1199.4,26.0891
+Fwd IAT Mean,1186.6,13.3507
+Total Length of Fwd Packets,1182.2,88.731956
+Flow IAT Std,1115.6,122.4787
+Fwd Packet Length Std,904.6,65.5701
