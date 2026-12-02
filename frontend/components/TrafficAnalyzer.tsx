@@ -19,6 +19,8 @@ type ClassMetric = {
   recall: number;
   f1_score: number;
   support: number;
+  actual_count: number;
+  predicted_count: number;
 };
 
 type Evaluation = {
@@ -46,6 +48,8 @@ type AnalysisSummary = {
   malicious_count: number;
   benign_count: number;
   truncated_preview: boolean;
+  export_row_count?: number;
+  predictions_csv?: string;
   temporal_analysis?: { available: boolean; reason?: string; claim_boundary?: string };
   evaluation?: Evaluation;
 };
@@ -99,13 +103,19 @@ export function TrafficAnalyzer() {
   }
 
   function exportRows() {
-    if (!rows.length) return;
-    const columns = ["predicted_label", "confidence", "is_malicious", "severity", "top_alternative"];
-    const csv = [columns.join(","), ...rows.map((row) => columns.map((key) =>
-      JSON.stringify(row[key] ?? "")
-    ).join(","))].join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const link = document.createElement("a"); link.href = url; link.download = "sentinelflow-predictions-preview.csv"; link.click();
+    const csv = summary?.predictions_csv;
+    if (!csv) {
+      setError("The full export is not available for this result. Run the analysis again.");
+      return;
+    }
+    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "sentinelflow-all-flow-predictions.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
     URL.revokeObjectURL(url);
   }
 
@@ -143,7 +153,7 @@ export function TrafficAnalyzer() {
             <div><small>FLOW RECORDS</small><strong>{summary.count.toLocaleString("en-IN")}</strong></div>
             <div><small>CLASSIFIED MALICIOUS</small><strong className="text-amber">{summary.malicious_count.toLocaleString("en-IN")}</strong></div>
             <div><small>CLASSIFIED BENIGN</small><strong>{summary.benign_count.toLocaleString("en-IN")}</strong></div>
-            <button className="button button-subtle" onClick={exportRows}><ArrowDownToLine size={14} /> Export preview</button>
+            <button className="button button-subtle" onClick={exportRows} disabled={!summary.predictions_csv}><ArrowDownToLine size={14} /> Export all {summary.export_row_count?.toLocaleString("en-IN") ?? summary.count.toLocaleString("en-IN")} flows</button>
           </div>
 
           {evaluation?.available ? (
@@ -175,12 +185,14 @@ export function TrafficAnalyzer() {
               <div className="evaluation-subheading"><h4>Per-class performance</h4><span>Based on the uploaded labelled rows</span></div>
               <div className="table-scroll">
                 <table className="data-table">
-                  <thead><tr><th>CLASS</th><th>PRECISION</th><th>RECALL</th><th>F1 SCORE</th><th>SUPPORT</th></tr></thead>
+                  <thead><tr><th>CLASS</th><th>ACTUAL COUNT</th><th>PREDICTED COUNT</th><th>PRECISION</th><th>RECALL</th><th>F1 SCORE</th></tr></thead>
                   <tbody>{(evaluation.class_metrics || []).map((item) => (
                     <tr key={item.label}>
-                      <td><b>{item.label}</b></td><td>{percent(item.precision)}</td><td>{percent(item.recall)}</td>
+                      <td><b>{item.label}</b></td>
+                      <td className="mono">{item.actual_count.toLocaleString("en-IN")}</td>
+                      <td className="mono">{item.predicted_count.toLocaleString("en-IN")}</td>
+                      <td>{percent(item.precision)}</td><td>{percent(item.recall)}</td>
                       <td><span className={item.f1_score < .8 ? "f1-low" : "f1-normal"}>{percent(item.f1_score)}</span></td>
-                      <td className="mono">{item.support.toLocaleString("en-IN")}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -239,7 +251,7 @@ export function TrafficAnalyzer() {
               </tbody>
             </table>
           </div>
-          {summary.count > rows.length && <p className="table-note">The API returned the first 500 predictions as a preview. Export currently exports this preview only.</p>}
+          {summary.truncated_preview && <p className="table-note">The on-screen table shows the first 500 flows. The download includes all {summary.export_row_count?.toLocaleString("en-IN") ?? summary.count.toLocaleString("en-IN")} processed flows.</p>}
         </div>
       )}
     </section>
