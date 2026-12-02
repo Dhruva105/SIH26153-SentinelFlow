@@ -51,3 +51,68 @@ def test_csv_upload_returns_prediction_preview_and_temporal_boundary():
     payload = response.json()
     assert payload["count"] == 1
     assert payload["temporal_analysis"]["available"] is False
+
+
+def test_labelled_csv_returns_ground_truth_evaluation(monkeypatch):
+    import pandas as pd
+    import app.main as main_module
+
+    monkeypatch.setattr(main_module, "get_bundle", lambda: {"labels": ["BENIGN", "DDoS"]})
+
+    def fake_predict(frame, bundle):
+        return pd.DataFrame({
+            "predicted_label": ["BENIGN", "DDoS", "BENIGN"],
+            "confidence": [0.98, 0.91, 0.62],
+            "is_malicious": [False, True, False],
+            "severity": ["none", "critical", "none"],
+            "top_alternative": ["DDoS", "BENIGN", "DDoS"],
+        }, index=frame.index)
+
+    monkeypatch.setattr(main_module, "predict_frame", fake_predict)
+    csv_text = (
+        "Flow Duration,Total Fwd Packets,Label\\n"
+        "10,2,BENIGN\\n"
+        "20,4,DDoS\\n"
+        "30,6,DDoS\\n"
+    )
+    response = TestClient(app).post(
+        "/analyze/file",
+        files={"file": ("labelled.csv", csv_text.encode("utf-8"), "text/csv")},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] == 3
+    assert payload["evaluation"]["available"] is True
+    assert payload["evaluation"]["rows_evaluated"] == 3
+    assert payload["evaluation"]["accuracy"] == 2 / 3
+    assert payload["evaluation"]["confusion_matrix"]["labels"] == ["BENIGN", "DDoS"]
+
+
+def test_unlabelled_csv_still_predicts_without_accuracy(monkeypatch):
+    import pandas as pd
+    import app.main as main_module
+
+    monkeypatch.setattr(main_module, "get_bundle", lambda: {"labels": ["BENIGN", "DDoS"]})
+    monkeypatch.setattr(
+        main_module,
+        "predict_frame",
+        lambda frame, bundle: pd.DataFrame({
+            "predicted_label": ["BENIGN"],
+            "confidence": [0.99],
+            "is_malicious": [False],
+            "severity": ["none"],
+            "top_alternative": ["DDoS"],
+        }, index=frame.index),
+    )
+    csv_text = "Flow Duration,Total Fwd Packets\\n10,2\\n"
+    response = TestClient(app).post(
+        "/analyze/file",
+        files={"file": ("unlabelled.csv", csv_text.encode("utf-8"), "text/csv")},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] == 1
+    assert payload["evaluation"]["available"] is False
+    assert "No Label column" in payload["evaluation"]["reason"]
