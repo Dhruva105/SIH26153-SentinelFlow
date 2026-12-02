@@ -66,7 +66,7 @@ The API is intentionally stateless except for an in-memory session alert queue. 
 - Frontend `/dashboard`: historical metrics appear; live API status shows connected.
 - Upload a small CSV with the required numeric feature fields and confirm that batch results render.
 
-## 5. Troubleshooting
+## Evaluation interpretation\n\nBatch evaluation compares predicted labels with the uploaded `Label` column. It is descriptive for that uploaded file. Do not describe it as an independent test score unless the uploaded records were held out from model training, preprocessing fit, hyperparameter selection and model selection. CIC-IDS2017 data can contain duplicate or closely related flows; record-level splits may leak related records across partitions. The dashboard's saved experiment metrics and per-upload metrics are separate results and must not be combined.\n\n## 5. Troubleshooting
 
 | Symptom | Likely cause | Action |
 |---|---|---|
