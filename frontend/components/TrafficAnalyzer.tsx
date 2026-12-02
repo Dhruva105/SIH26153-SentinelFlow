@@ -108,7 +108,7 @@ export function TrafficAnalyzer() {
       setError("The full export is not available for this result. Run the analysis again.");
       return;
     }
-    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
