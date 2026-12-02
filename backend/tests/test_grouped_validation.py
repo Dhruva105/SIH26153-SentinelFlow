@@ -89,5 +89,29 @@ def test_grouped_validation_reports_capture_day_concentration_separately_from_fo
     assert len(result["folds"]) == 5
     assert result["oof_predictions"]["fold"].nunique() == 5
     assert result["class_metrics"].set_index("label").loc["RareAttack", "capture_days_with_class"] == ["Wednesday"]
-    assert not bool(result["class_metrics"].set_index("label").loc["RareAttack", "cross_day_class_validation_possible"])
+    assert not bool(result["class_metrics"].set_index("label").loc["RareAttack", "observed_on_multiple_capture_days"])
     assert result["summary"]["correct_predictions"] + result["summary"]["incorrect_predictions"] == len(sample)
+
+
+def test_duplicate_numeric_feature_rows_share_one_group_even_with_conflicting_labels():
+    features = pd.DataFrame({
+        "F1": [1.0, 1.0, 2.0, 2.0, 3.0, 3.0],
+        "F2": [10.0, 10.0, 20.0, 20.0, 30.0, 30.0],
+    })
+    labels = np.array(["BENIGN", "DDoS", "BENIGN", "BENIGN", "DDoS", "DDoS"])
+    groups = grouped.duplicate_feature_groups(features)
+
+    assert groups[0] == groups[1]
+    assert groups[2] == groups[3]
+    assert groups[4] == groups[5]
+    assert len(set(groups)) == 3
+
+    folds = grouped.make_group_folds(labels, groups, n_splits=3)
+    row_fold = {}
+    for fold_number, (_, test_idx) in enumerate(folds, start=1):
+        for index in test_idx:
+            row_fold[int(index)] = fold_number
+
+    assert row_fold[0] == row_fold[1]
+    assert row_fold[2] == row_fold[3]
+    assert row_fold[4] == row_fold[5]
