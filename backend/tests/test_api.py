@@ -87,6 +87,9 @@ def test_labelled_csv_returns_ground_truth_evaluation(monkeypatch):
     assert payload["evaluation"]["rows_evaluated"] == 3
     assert payload["evaluation"]["accuracy"] == 2 / 3
     assert payload["evaluation"]["confusion_matrix"]["labels"] == ["BENIGN", "DDoS"]
+    assert payload["export_row_count"] == 3
+    assert "actual_label,predicted_label,confidence,status,severity,top_alternative" in payload["predictions_csv"]
+    assert "DDoS,DDoS" in payload["predictions_csv"]
 
 
 def test_unlabelled_csv_still_predicts_without_accuracy(monkeypatch):
@@ -116,3 +119,5 @@ def test_unlabelled_csv_still_predicts_without_accuracy(monkeypatch):
     assert payload["count"] == 1
     assert payload["evaluation"]["available"] is False
     assert "No Label column" in payload["evaluation"]["reason"]
+    assert payload["export_row_count"] == 1
+    assert ",BENIGN,0.99,Benign,none,DDoS" in payload["predictions_csv"]
